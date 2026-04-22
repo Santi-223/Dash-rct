@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Dashboard Inc Tiers</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f0f2f5; color: #1a1a2e; }
+
+  header { background: #1a1a2e; color: white; padding: 18px 28px; display: flex; align-items: center; gap: 12px; }
+  header h1 { font-size: 18px; font-weight: 600; }
+  header span { font-size: 13px; opacity: 0.6; }
+
+  .controls { background: white; padding: 16px 28px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid #e4e6eb; }
+  .controls label { font-size: 12px; font-weight: 600; color: #555; text-transform: uppercase; letter-spacing: 0.5px; }
+  .filter-group { display: flex; flex-direction: column; gap: 4px; }
+  select { border: 1px solid #d0d5dd; border-radius: 6px; padding: 6px 10px; font-size: 13px; color: #1a1a2e; background: white; cursor: pointer; min-width: 160px; }
+  select:focus { outline: none; border-color: #6366f1; }
+
+  .toggle-group { display: flex; align-items: center; gap: 8px; margin-left: auto; background: #f0f2f5; border-radius: 8px; padding: 4px; }
+  .toggle-btn { padding: 6px 14px; border-radius: 6px; border: none; font-size: 13px; cursor: pointer; background: transparent; color: #555; font-weight: 500; transition: all 0.15s; }
+  .toggle-btn.active { background: white; color: #6366f1; font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+
+  .summary-cards { display: flex; gap: 14px; padding: 20px 28px 4px; flex-wrap: wrap; }
+  .card { background: white; border-radius: 10px; padding: 14px 18px; min-width: 160px; flex: 1; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+  .card .label { font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+  .card .value { font-size: 22px; font-weight: 700; color: #1a1a2e; }
+  .card .sub { font-size: 12px; color: #aaa; margin-top: 2px; }
+
+  .table-wrap { margin: 16px 28px 28px; background: white; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); overflow: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { background: #f8f9fb; padding: 10px 12px; text-align: right; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; color: #666; border-bottom: 2px solid #e4e6eb; white-space: nowrap; }
+  th:first-child, th:nth-child(2), th:nth-child(3) { text-align: left; }
+  td { padding: 9px 12px; border-bottom: 1px solid #f0f2f5; text-align: right; white-space: nowrap; }
+  td:first-child, td:nth-child(2), td:nth-child(3) { text-align: left; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: #fafbff; }
+
+  .squad-badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; }
+  .badge-early { background: #dbeafe; color: #1d4ed8; }
+  .badge-resurection { background: #fce7f3; color: #9d174d; }
+  .badge-total { background: #f3f4f6; color: #374151; }
+
+  .heat-low { color: #ef4444; font-weight: 600; }
+  .heat-mid { color: #f59e0b; font-weight: 600; }
+  .heat-high { color: #10b981; font-weight: 600; }
+  .heat-vhigh { color: #059669; font-weight: 700; }
+
+  .total-row td { background: #f8f9fb; font-weight: 700; border-top: 2px solid #e4e6eb; }
+
+  .no-data { text-align: center; padding: 40px; color: #aaa; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Inc Tiers — Incrementalidad por Segmento</h1>
+  <span id="last-updated">RCTV · PE</span>
+</header>
+
+<div class="controls">
+  <div class="filter-group">
+    <label>Squad</label>
+    <select id="f-squad">
+      <option value="">Todos</option>
+      <option value="EARLY_REACTIVATION">Early Reactivation</option>
+      <option value="RESURECTION">Resurection</option>
+    </select>
+  </div>
+  <div class="filter-group">
+    <label>Tier</label>
+    <select id="f-tier">
+      <option value="">Todos</option>
+      <option value="Tier 1">Tier 1</option>
+      <option value="Tier 2">Tier 2</option>
+      <option value="Tier 3">Tier 3</option>
+    </select>
+  </div>
+  <div class="filter-group" id="filter-rec">
+    <label>Recencia</label>
+    <select id="f-rec">
+      <option value="">Todas</option>
+    </select>
+  </div>
+  <div class="toggle-group">
+    <button class="toggle-btn active" id="btn-desglosado" onclick="setView('desglosado')">Por recencia</button>
+    <button class="toggle-btn" id="btn-agrupado" onclick="setView('agrupado')">Agrupar</button>
+  </div>
+</div>
+
+<div class="summary-cards" id="summary-cards"></div>
+
+<div class="table-wrap">
+  <table>
+    <thead id="thead"></thead>
+    <tbody id="tbody"></tbody>
+  </table>
+</div>
+
+<script>
+const RAW_AGR = [
+  {squad:"EARLY_REACTIVATION",tier:"Tier 1",base_t:48468,base_c:2639,ord_t_inorg:5009,ord_t_org:3227,ord_t:8236,ord_c:393,burn:10219},
+  {squad:"EARLY_REACTIVATION",tier:"Tier 2",base_t:273251,base_c:15345,ord_t_inorg:18790,ord_t_org:10985,ord_t:29775,ord_c:1330,burn:40357},
+  {squad:"EARLY_REACTIVATION",tier:"Tier 3",base_t:79578,base_c:4893,ord_t_inorg:4755,ord_t_org:2096,ord_t:6851,ord_c:286,burn:10403},
+  {squad:"RESURECTION",tier:"Tier 1",base_t:92551,base_c:17907,ord_t_inorg:1707,ord_t_org:849,ord_t:2556,ord_c:193,burn:6407},
+  {squad:"RESURECTION",tier:"Tier 2",base_t:659983,base_c:83426,ord_t_inorg:10237,ord_t_org:6204,ord_t:16441,ord_c:1086,burn:35142},
+  {squad:"RESURECTION",tier:"Tier 3",base_t:2435195,base_c:204030,ord_t_inorg:9094,ord_t_org:3938,ord_t:13032,ord_c:728,burn:30312},
+];
+
+const RAW = [
+  {squad:"EARLY_REACTIVATION",tier:"Tier 1",rec:"28 a 49",base_t:9951,base_c:587,ord_t_inorg:353,ord_t_org:328,ord_t:681,ord_c:34,burn:790},
+  {squad:"EARLY_REACTIVATION",tier:"Tier 1",rec:"50 a 70",base_t:25063,base_c:1371,ord_t_inorg:2531,ord_t_org:1526,ord_t:4057,ord_c:183,burn:5165},
+  {squad:"EARLY_REACTIVATION",tier:"Tier 1",rec:"71 a 119",base_t:26256,base_c:1425,ord_t_inorg:2125,ord_t_org:1373,ord_t:3498,ord_c:176,burn:4266},
+  {squad:"EARLY_REACTIVATION",tier:"Tier 2",rec:"28 a 49",base_t:66245,base_c:3581,ord_t_inorg:1619,ord_t_org:941,ord_t:2560,ord_c:98,burn:3596},
+  {squad:"EARLY_REACTIVATION",tier:"Tier 2",rec:"50 a 70",base_t:126402,base_c:7115,ord_t_inorg:8878,ord_t_org:4644,ord_t:13522,ord_c:557,burn:19089},
+  {squad:"EARLY_REACTIVATION",tier:"Tier 2",rec:"71 a 119",base_t:159533,base_c:9268,ord_t_inorg:8293,ord_t_org:5400,ord_t:13693,ord_c:675,burn:17672},
+  {squad:"EARLY_REACTIVATION",tier:"Tier 3",rec:"28 a 49",base_t:19130,base_c:1171,ord_t_inorg:461,ord_t_org:148,ord_t:609,ord_c:26,burn:1045},
+  {squad:"EARLY_REACTIVATION",tier:"Tier 3",rec:"50 a 70",base_t:34698,base_c:2139,ord_t_inorg:2062,ord_t_org:841,ord_t:2903,ord_c:112,burn:4488},
+  {squad:"EARLY_REACTIVATION",tier:"Tier 3",rec:"71 a 119",base_t:47295,base_c:2965,ord_t_inorg:2232,ord_t_org:1107,ord_t:3339,ord_c:148,burn:4870},
+  {squad:"RESURECTION",tier:"Tier 1",rec:"120 a 180",base_t:22833,base_c:2594,ord_t_inorg:916,ord_t_org:414,ord_t:1330,ord_c:79,burn:3366},
+  {squad:"RESURECTION",tier:"Tier 1",rec:"181 a 365",base_t:37061,base_c:7706,ord_t_inorg:619,ord_t_org:338,ord_t:957,ord_c:81,burn:2364},
+  {squad:"RESURECTION",tier:"Tier 1",rec:"366 a 720",base_t:31477,base_c:7223,ord_t_inorg:152,ord_t_org:87,ord_t:239,ord_c:30,burn:595},
+  {squad:"RESURECTION",tier:"Tier 1",rec:"mayor 721",base_t:6097,base_c:1007,ord_t_inorg:20,ord_t_org:10,ord_t:30,ord_c:3,burn:82},
+  {squad:"RESURECTION",tier:"Tier 2",rec:"120 a 180",base_t:146196,base_c:13858,ord_t_inorg:4887,ord_t_org:2457,ord_t:7344,ord_c:391,burn:16472},
+  {squad:"RESURECTION",tier:"Tier 2",rec:"181 a 365",base_t:264441,base_c:33385,ord_t_inorg:4009,ord_t_org:2759,ord_t:6768,ord_c:512,burn:13804},
+  {squad:"RESURECTION",tier:"Tier 2",rec:"366 a 720",base_t:239610,base_c:33626,ord_t_inorg:1220,ord_t_org:922,ord_t:2142,ord_c:160,burn:4418},
+  {squad:"RESURECTION",tier:"Tier 2",rec:"mayor 721",base_t:42929,base_c:5887,ord_t_inorg:121,ord_t_org:66,ord_t:187,ord_c:23,burn:448},
+  {squad:"RESURECTION",tier:"Tier 3",rec:"120 a 180",base_t:54824,base_c:4784,ord_t_inorg:2573,ord_t_org:719,ord_t:3292,ord_c:102,burn:8224},
+  {squad:"RESURECTION",tier:"Tier 3",rec:"181 a 365",base_t:87727,base_c:12475,ord_t_inorg:1984,ord_t_org:808,ord_t:2792,ord_c:153,burn:6441},
+  {squad:"RESURECTION",tier:"Tier 3",rec:"366 a 720",base_t:229951,base_c:35704,ord_t_inorg:1405,ord_t_org:749,ord_t:2154,ord_c:186,burn:4857},
+  {squad:"RESURECTION",tier:"Tier 3",rec:"mayor 721",base_t:2080104,base_c:153078,ord_t_inorg:3132,ord_t_org:1662,ord_t:4794,ord_c:287,burn:10790},
+];
+
+function derive(r) {
+  const conv_t = r.ord_t / r.base_t;
+  const conv_c = r.ord_c / r.base_c;
+  const conv_incr = conv_t - conv_c;
+  const ord_incr = conv_incr * r.base_t;
+  const cpo = r.ord_t_inorg > 0 ? r.burn / r.ord_t_inorg : null;
+  const cpio = ord_incr > 0 ? r.burn / ord_incr : null;
+  const incr = conv_t > 0 ? conv_incr / conv_t : null;
+  return { ...r, conv_t, conv_c, conv_incr, ord_incr, cpo, cpio, incr };
+}
+
+function aggregate(rows) {
+  const base_t = rows.reduce((s,r) => s + r.base_t, 0);
+  const base_c = rows.reduce((s,r) => s + r.base_c, 0);
+  const ord_t_inorg = rows.reduce((s,r) => s + r.ord_t_inorg, 0);
+  const ord_t_org = rows.reduce((s,r) => s + r.ord_t_org, 0);
+  const ord_t = rows.reduce((s,r) => s + r.ord_t, 0);
+  const ord_c = rows.reduce((s,r) => s + r.ord_c, 0);
+  const burn = rows.reduce((s,r) => s + r.burn, 0);
+  return derive({ base_t, base_c, ord_t_inorg, ord_t_org, ord_t, ord_c, burn });
+}
+
+let view = 'desglosado';
+
+function setView(v) {
+  view = v;
+  document.getElementById('btn-desglosado').classList.toggle('active', v === 'desglosado');
+  document.getElementById('btn-agrupado').classList.toggle('active', v === 'agrupado');
+  document.getElementById('filter-rec').style.display = v === 'agrupado' ? 'none' : '';
+  render();
+}
+
+function getFiltered() {
+  const sq = document.getElementById('f-squad').value;
+  const ti = document.getElementById('f-tier').value;
+  const re = document.getElementById('f-rec').value;
+  if (view === 'agrupado') {
+    return RAW_AGR.filter(r => (!sq || r.squad === sq) && (!ti || r.tier === ti));
+  }
+  return RAW.filter(r =>
+    (!sq || r.squad === sq) &&
+    (!ti || r.tier === ti) &&
+    (!re || r.rec === re)
+  );
+}
+
+function fmt_pct(v, decimals=2) {
+  if (v == null || isNaN(v)) return '—';
+  return (v * 100).toFixed(decimals) + '%';
+}
+function fmt_num(v, decimals=0) {
+  if (v == null || isNaN(v)) return '—';
+  return v.toFixed(decimals).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+function fmt_money(v) {
+  if (v == null || isNaN(v)) return '—';
+  return '$' + v.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+function heatIncr(v) {
+  if (v == null) return '';
+  const pct = v * 100;
+  if (pct >= 50) return 'heat-vhigh';
+  if (pct >= 30) return 'heat-high';
+  if (pct >= 15) return 'heat-mid';
+  return 'heat-low';
+}
+function heatCpio(v) {
+  if (v == null) return '';
+  if (v <= 5) return 'heat-vhigh';
+  if (v <= 8) return 'heat-high';
+  if (v <= 15) return 'heat-mid';
+  return 'heat-low';
+}
+
+function squadBadge(sq) {
+  if (!sq) return '';
+  const cls = sq === 'EARLY_REACTIVATION' ? 'badge-early' : sq === 'RESURECTION' ? 'badge-resurection' : 'badge-total';
+  const label = sq === 'EARLY_REACTIVATION' ? 'Early Reactiv.' : sq === 'RESURECTION' ? 'Resurection' : sq;
+  return `<span class="squad-badge ${cls}">${label}</span>`;
+}
+
+function buildSummary(rows) {
+  const agg = aggregate(rows.map(derive));
+  document.getElementById('summary-cards').innerHTML = `
+    <div class="card"><div class="label">Base Test</div><div class="value">${fmt_num(agg.base_t)}</div><div class="sub">usuarios</div></div>
+    <div class="card"><div class="label">Órdenes Test</div><div class="value">${fmt_num(agg.ord_t)}</div><div class="sub">inorg: ${fmt_num(agg.ord_t_inorg)}</div></div>
+    <div class="card"><div class="label">Burn Total</div><div class="value">${fmt_money(agg.burn)}</div><div class="sub">USD</div></div>
+    <div class="card"><div class="label">Conv. Incremental</div><div class="value ${heatIncr(agg.conv_incr)}">${fmt_pct(agg.conv_incr)}</div><div class="sub">test ${fmt_pct(agg.conv_t)} · ctrl ${fmt_pct(agg.conv_c)}</div></div>
+    <div class="card"><div class="label">Órd. Incrementales</div><div class="value">${fmt_num(agg.ord_incr)}</div><div class="sub">incrementalidad ${fmt_pct(agg.incr)}</div></div>
+    <div class="card"><div class="label">CPIO</div><div class="value ${heatCpio(agg.cpio)}">${fmt_money(agg.cpio)}</div><div class="sub">CPO ${fmt_money(agg.cpo)}</div></div>
+  `;
+}
+
+function render() {
+  const filtered = getFiltered();
+  buildSummary(filtered);
+
+  const thead = document.getElementById('thead');
+  const tbody = document.getElementById('tbody');
+
+  const showRec = view === 'desglosado';
+
+  thead.innerHTML = `<tr>
+    <th>Squad</th>
+    <th>Tier</th>
+    ${showRec ? '<th>Recencia</th>' : ''}
+    <th>Base Test</th>
+    <th>Base Ctrl</th>
+    <th>Ord. Inorg</th>
+    <th>Ord. Org</th>
+    <th>Ord. Test</th>
+    <th>Ord. Ctrl</th>
+    <th>Burn</th>
+    <th>Conv Test</th>
+    <th>Conv Ctrl</th>
+    <th>Conv Incr.</th>
+    <th>Ord. Incr.</th>
+    <th>CPO</th>
+    <th>CPIO</th>
+    <th>Increm.</th>
+  </tr>`;
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="17" class="no-data">Sin datos para los filtros seleccionados</td></tr>`;
+    return;
+  }
+
+  let rows = [];
+
+  if (view === 'desglosado') {
+    rows = filtered.map(r => ({ ...derive(r), _label: r.rec, _squad: r.squad, _tier: r.tier }));
+  } else {
+    rows = filtered.map(r => ({ ...derive(r), _squad: r.squad, _tier: r.tier }));
+  }
+
+  // Total row
+  const totAgg = aggregate(filtered);
+
+  function makeRow(r, isTotalRow = false) {
+    const showRec = view === 'desglosado';
+    return `<tr class="${isTotalRow ? 'total-row' : ''}">
+      <td>${isTotalRow ? '<strong>TOTAL</strong>' : squadBadge(r._squad)}</td>
+      <td>${isTotalRow ? '' : r._tier}</td>
+      ${showRec ? `<td>${isTotalRow ? '' : (r._label || '')}</td>` : ''}
+      <td>${fmt_num(r.base_t)}</td>
+      <td>${fmt_num(r.base_c)}</td>
+      <td>${fmt_num(r.ord_t_inorg)}</td>
+      <td>${fmt_num(r.ord_t_org)}</td>
+      <td>${fmt_num(r.ord_t)}</td>
+      <td>${fmt_num(r.ord_c)}</td>
+      <td>${fmt_money(r.burn)}</td>
+      <td>${fmt_pct(r.conv_t)}</td>
+      <td>${fmt_pct(r.conv_c)}</td>
+      <td>${fmt_pct(r.conv_incr)}</td>
+      <td>${fmt_num(r.ord_incr)}</td>
+      <td>${fmt_money(r.cpo)}</td>
+      <td class="${heatCpio(r.cpio)}">${fmt_money(r.cpio)}</td>
+      <td class="${heatIncr(r.incr)}">${fmt_pct(r.incr)}</td>
+    </tr>`;
+  }
+
+  tbody.innerHTML = rows.map(r => makeRow(r)).join('') + makeRow({ ...totAgg, _squad: '', _tier: '' }, true);
+}
+
+// Populate recencia filter
+const recs = [...new Set(RAW.map(r => r.rec))];
+const recOrder = ["28 a 49","50 a 70","71 a 119","120 a 180","181 a 365","366 a 720","mayor 721"];
+recs.sort((a,b) => recOrder.indexOf(a) - recOrder.indexOf(b));
+const recSel = document.getElementById('f-rec');
+recs.forEach(r => { const o = document.createElement('option'); o.value = r; o.textContent = r; recSel.appendChild(o); });
+
+['f-squad','f-tier','f-rec'].forEach(id => document.getElementById(id).addEventListener('change', render));
+
+
+render();
+</script>
+</body>
+</html>
